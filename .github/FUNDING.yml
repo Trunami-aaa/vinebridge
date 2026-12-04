@@ -1,0 +1,10 @@
+# GitHub 顶部的 Sponsor 按钮。
+# 填上你的收款页后，把下面那行的 # 去掉：
+#
+# custom: ["https://afdian.com/a/你的ID"]
+# custom: ["https://ko-fi.com/你的ID"]
+# github: [你的GitHub用户名]      # 需要先开通 GitHub Sponsors
+# patreon: 你的ID
+# open_collective: 你的项目名
+
+# 没填也没关系，GitHub 会忽略这个文件。
