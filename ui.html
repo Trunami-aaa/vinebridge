@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0A0908">
+<title>蔓桥</title>
+<style>
+:root{
+  --ink:#E6E1D8; --dim:#7E7A72; --faint:#4A4741;
+  --brass:#C08A4E; --brass-hi:#DCA96C;
+  --line:rgba(230,225,216,.075); --line-strong:rgba(192,138,78,.34);
+  --card:rgba(255,255,255,.022);
+  --serif:"Noto Serif SC","Songti SC","Source Han Serif SC",Georgia,serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:#0A0908}
+body{color:var(--ink);font:15px/1.72 -apple-system,"PingFang SC","Noto Sans SC",system-ui,sans-serif;
+  letter-spacing:.015em;padding:0 20px calc(56px + env(safe-area-inset-bottom));
+  background:radial-gradient(120% 55% at 50% -18%, rgba(192,138,78,.13), transparent 62%),
+    radial-gradient(70% 40% at 100% 100%, rgba(230,225,216,.045), transparent 70%),#0A0908;
+  background-attachment:fixed}
+::selection{background:rgba(192,138,78,.3);color:#fff}
+
+header{padding:46px 2px 0}
+.brand{font-family:var(--serif);font-size:34px;font-weight:500;letter-spacing:.42em;line-height:1;text-indent:.1em}
+.rule{height:1px;background:linear-gradient(90deg,var(--brass),rgba(192,138,78,.12));margin:20px 0 14px}
+.sub{font-family:var(--serif);font-style:italic;color:var(--dim);font-size:13.5px;letter-spacing:.08em}
+.sub b{color:var(--brass-hi);font-style:normal;font-weight:500}
+
+nav{display:flex;gap:24px;overflow:auto;padding:26px 2px 22px;scrollbar-width:none;border-bottom:1px solid var(--line)}
+nav::-webkit-scrollbar{display:none}
+nav button{flex:0 0 auto;background:none;border:0;padding:0 0 10px;position:relative;color:var(--faint);
+  font-size:13.5px;letter-spacing:.22em;font-family:inherit;cursor:pointer;transition:color .25s}
+nav button.on{color:var(--ink)}
+nav button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:var(--brass)}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;margin-top:20px;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.card > h2{margin:0 0 16px;font-size:11px;font-weight:600;letter-spacing:.36em;color:var(--brass);
+  text-transform:uppercase;display:flex;align-items:baseline;gap:10px}
+.card > h2 small{margin-left:auto;color:var(--faint);letter-spacing:.06em;font-size:11px;text-transform:none}
+
+.kv{display:flex;justify-content:space-between;gap:16px;padding:9px 0;font-size:13.5px;align-items:baseline}
+.kv + .kv{border-top:1px solid var(--line)}
+.kv b{color:var(--dim);font-weight:400;font-size:12px;letter-spacing:.1em;flex:0 0 auto}
+.kv > span{text-align:right;word-break:break-all;min-width:0}
+.num{font-family:var(--mono);font-size:12px;letter-spacing:0;color:var(--dim)}
+
+.term{color:var(--brass-hi);border-bottom:1px dashed rgba(192,138,78,.45);cursor:pointer;padding-bottom:1px}
+.tagline{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;color:var(--dim);
+  border:1px solid var(--line);border-radius:2px;padding:2px 7px;display:inline-block;cursor:pointer;user-select:none}
+.tagline.on{color:var(--brass-hi);border-color:var(--line-strong)}
+.tagline.off{color:#6B4A44;border-color:rgba(160,80,60,.28)}
+.tagline.dim{color:var(--faint);border-color:var(--line);cursor:default}
+
+.skill{padding:16px 0;border-top:1px solid var(--line)}
+.skill:first-of-type{border-top:0;padding-top:2px}
+.skill .top{display:flex;align-items:baseline;gap:12px}
+.skill .nm{font-family:var(--serif);font-size:17px;letter-spacing:.14em}
+.skill .meta{color:var(--dim);font-size:11.5px;margin-top:7px;line-height:1.7;font-family:var(--mono);letter-spacing:0}
+.ess{margin-top:10px;padding:9px 12px;border-left:1px solid var(--line-strong);color:#B9B3A8;font-size:12.5px;line-height:1.68}
+
+.item{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
+.item:first-of-type{border-top:0;padding-top:2px}
+.item .txt{flex:1;min-width:0;word-break:break-all;font-size:13.5px;line-height:1.66}
+.item .txt .id{font-family:var(--mono);font-size:10.5px;color:var(--faint);margin-top:5px;letter-spacing:.04em}
+
+button.act{flex:0 0 auto;background:transparent;color:var(--brass);border:1px solid var(--line-strong);
+  border-radius:2px;padding:5px 11px;font-size:11.5px;letter-spacing:.14em;font-family:inherit}
+button.act:active{background:rgba(192,138,78,.16)}
+button.warn{color:#B0705F;border-color:rgba(176,112,95,.32)}
+button.wide{width:100%;margin-top:18px;padding:13px;border-radius:2px;background:transparent;
+  color:var(--brass-hi);border:1px solid var(--line-strong);font-size:12.5px;letter-spacing:.3em;font-family:inherit}
+button.wide:active{background:rgba(192,138,78,.14)}
+
+input,select,textarea{width:100%;background:rgba(0,0,0,.32);color:var(--ink);border:1px solid var(--line);
+  border-radius:2px;padding:10px 12px;font-size:13.5px;font-family:inherit}
+input:focus,textarea:focus{outline:none;border-color:var(--line-strong)}
+select{appearance:none;background-image:none}
+textarea{min-height:132px;resize:vertical;line-height:1.7}
+.row{display:flex;gap:10px;align-items:center}
+.row > *{flex:1}
+.row > button{flex:0 0 auto}
+
+pre{background:rgba(0,0,0,.42);border:1px solid var(--line);border-radius:2px;padding:14px;
+  font-family:var(--mono);font-size:11px;line-height:1.78;overflow:auto;max-height:44vh;
+  white-space:pre-wrap;word-break:break-all;margin:12px 0 0;color:#9C978D;letter-spacing:0}
+.ev{color:var(--brass-hi)}
+.evr{color:#C0705C}
+.empty{color:var(--faint);font-family:var(--serif);font-style:italic;font-size:13px;padding:14px 0 6px;letter-spacing:.06em}
+footer{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);text-align:center;
+  color:var(--faint);font-family:var(--serif);font-style:italic;font-size:11.5px;letter-spacing:.18em}
+
+#orb{position:fixed;right:18px;bottom:92px;width:48px;height:48px;border-radius:50%;
+  background:rgba(192,138,78,.14);border:1px solid var(--line-strong);color:var(--brass-hi);
+  display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:15px;
+  letter-spacing:0;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  z-index:80;touch-action:none;user-select:none;-webkit-user-select:none;
+  box-shadow:0 10px 30px -14px rgba(0,0,0,.9)}
+#orbpanel{position:fixed;right:18px;bottom:152px;width:min(342px,calc(100vw - 36px));max-height:58vh;
+  overflow:auto;background:rgba(12,11,10,.95);border:1px solid var(--line-strong);border-radius:12px;
+  padding:15px;z-index:81;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  box-shadow:0 20px 50px -20px rgba(0,0,0,.95)}
+#orbpanel h3{margin:0 0 10px;font-size:10.5px;letter-spacing:.34em;color:var(--brass);font-weight:600;
+  display:flex;align-items:baseline;gap:8px}
+#orbpanel h3 small{margin-left:auto;color:var(--faint);letter-spacing:.06em;font-size:10.5px}
+.x{width:26px;height:26px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+  border:1px solid var(--line);border-radius:50%;color:var(--dim);font-size:14px;line-height:1;cursor:pointer}
+
+#tip{position:fixed;z-index:90;background:rgba(14,13,11,.97);border:1px solid var(--line-strong);
+  border-radius:12px;padding:14px 15px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  box-shadow:0 20px 46px -18px rgba(0,0,0,.95)}
+#tip .th{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+#tip .th span{font-family:var(--serif);letter-spacing:.2em;color:var(--brass);font-size:13px}
+#tip .tb{color:#B9B3A8;font-size:13px;line-height:1.75}
+#toast{position:fixed;left:50%;transform:translateX(-50%) translateY(10px);bottom:28px;
+  background:rgba(14,13,11,.96);border:1px solid var(--line-strong);color:var(--brass-hi);
+  padding:9px 16px;border-radius:2px;font-size:12.5px;letter-spacing:.12em;z-index:99;
+  opacity:0;transition:opacity .22s,transform .22s;pointer-events:none}
+#errbar{background:rgba(192,90,60,.14);border:1px solid rgba(192,90,60,.42);color:#E2A28C;
+  border-radius:10px;padding:10px 12px;margin-top:16px;font-size:12.5px;line-height:1.66;word-break:break-all}
+.bar{display:flex;justify-content:flex-end;margin-top:22px}
+</style>
+</head>
+<body>
+
+<div id="filetip" hidden style="margin-top:14px;padding:10px 12px;border:1px solid var(--line-strong);
+  border-radius:10px;font-size:12.5px;color:var(--dim)">
+  你是从文件直接打开的。如果下面没数据，说明浏览器拦了跨源请求——
+  <a href="http://127.0.0.1:8787/console" style="color:var(--brass-hi)">点这里用服务地址打开</a>。
+</div>
+<div id="errbar" hidden></div>
+
+<header>
+  <div class="brand">蔓橋</div>
+  <div class="rule"></div>
+  <div class="sub">门是虚掩的。<b>她的手先到。</b></div>
+</header>
+
+<nav id="nav">
+  <button data-t="bridge" class="on">桥</button>
+  <button data-t="skills">判据</button>
+  <button data-t="mem">根段</button>
+  <button data-t="knobs">桥规</button>
+  <button data-t="log">桥记</button>
+</nav>
+
+<main>
+  <section id="t-bridge">
+    <div class="card"><h2>此刻<small id="clock"></small></h2>
+      <div id="status"><div class="empty">正在把底下的东西捞上来……</div></div></div>
+    <div class="card"><h2>插件<small>接上的手</small></h2><div id="plugins"></div></div>
+    <div class="card"><h2>四段</h2>
+      <div class="kv"><b><span class="term" data-t="probe">探</span></b><span>只给它根段和那一句话，吐出检索计划</span></div>
+      <div class="kv"><b><span class="term" data-t="draw">汲</span></b><span>代码跑炉忆，连跳，按载重裁剪</span></div>
+      <div class="kv"><b><span class="term" data-t="compose">写</span></b><span>它全部的世界，就在这一段</span></div>
+      <div class="kv"><b><span class="term" data-t="comb">校</span></b><span>另一个模型读完判据，改成它该有的形状</span></div>
+    </div>
+  </section>
+
+  <section id="t-skills" hidden>
+    <div class="card"><h2>挂着的判据<small id="scount"></small></h2><div id="skills"></div></div>
+    <div class="card"><h2>能挂的判据<small id="ccount"></small></h2><div id="catalog"></div>
+      <div class="empty" style="padding:8px 0 0">两边目录里的 md 都在这里。挂上进校，卸下只在原地待着。</div>
+    </div>
+    <div class="card">
+      <h2>试梳<small>推一段话进去，看它怎么被摆弄</small></h2>
+      <div style="margin-bottom:10px"><select id="tskill"><option value="">自动筛</option></select></div>
+      <textarea id="ttext" placeholder="把一段话推进来……"></textarea>
+      <button class="wide" data-act="runtest">按住它</button>
+      <pre id="tres" hidden></pre>
+    </div>
+  </section>
+
+  <section id="t-mem" hidden>
+    <div class="card">
+      <h2>在根段里的<small id="pinfo"></small></h2>
+      <div class="empty" style="padding:0 0 10px">这些是每一轮都背着走的。只有偏好和决定会自动进来，其余要你提。</div>
+      <div id="pins"></div>
+      <div class="row" style="margin-top:16px">
+        <input id="pintext" placeholder="亲手钉一句进去">
+        <button class="act" data-act="addpin">钉</button>
+      </div>
+    </div>
+    <div class="card"><h2>她自己记下的<small id="linfo"></small></h2><div id="mlog"></div></div>
+    <div class="card"><h2>根段里现在有什么<small id="rinfo"></small></h2><div id="ritems"></div>
+      <button class="wide" data-act="rebuild">从头再捞一次</button>
+    </div>
+    <div class="card"><h2>根段原文</h2><pre id="rtext"></pre></div>
+  </section>
+
+  <section id="t-knobs" hidden>
+    <div class="card"><h2>桥规<small>改了立刻活</small></h2><div id="knobs"></div></div>
+  </section>
+
+  <section id="t-log" hidden>
+    <div class="card"><h2>桥记<small id="ts"></small></h2><pre id="trace"></pre></div>
+  </section>
+</main>
+
+<div class="bar"><button class="act" id="reloadBtn">重载页面</button></div>
+
+<footer>桥记只写到这里 · 再往下是你的事</footer>
+
+<div id="orb">根</div>
+<div id="orbpanel" hidden>
+  <h3>根段<small id="orbver"></small><span class="x" id="orbx">×</span></h3>
+  <pre id="orbtext" style="margin:0;max-height:44vh"></pre>
+</div>
+
+<div id="tip" hidden>
+  <div class="th"><span id="tipt"></span><span class="x" id="tipx" style="margin-left:auto">×</span></div>
+  <div class="tb" id="tipb"></div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const BASE='http://127.0.0.1:8787';
+const HOMEPATH='';
+if(location.protocol==='file:'){var ft=document.getElementById('filetip'); if(ft) ft.hidden=false;}
+async function jget(p){const r=await fetch(BASE+p,{cache:'no-store'});return r.json()}
+async function jpost(p,b){const r=await fetch(BASE+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json()}
+
+function reportErr(msg,src,line,col){
+  const bar=document.getElementById('errbar');
+  if(bar){ bar.hidden=false; bar.textContent='页面出错：'+msg+(line?(' @'+line):''); }
+  try{ fetch((typeof BASE!=='undefined'?BASE:'http://127.0.0.1:8787')+'/_harness/clientlog',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({msg:String(msg),src:String(src||''),line:line||0,col:col||0})}) }catch(_){}
+}
+window.onerror=function(msg,src,line,col){ reportErr(msg,src,line,col); return false };
+window.addEventListener('unhandledrejection',function(e){ reportErr('promise: '+(e.reason&&e.reason.message||e.reason||''),'',0,0) });
+
+/* ---------- 名词解释 ---------- */
+const TERMS={
+  probe:'第一段。只把根段和最新那一句话交给它，让它吐出「要去找什么」。它这时看不到历史，也看不到答案。',
+  draw:'第二段。代码拿着「探」给的关键词去炉忆里跑连跳，按载重截断，拼成一小摞。它发生在模型之外，模型看不见。',
+  compose:'第三段。把角色卡、根段、汲段、历史拼成一次请求，交给上游。它全部的世界就在这一段。',
+  comb:'第四段。模型写完，另一个模型拿着判据读一遍，把它改回该有的形状。带印的话，印必须在最后一行，否则整段改写作废。',
+  root:'根段。每一轮都常驻在 system 里的那一小摞记忆。字节必须稳定，否则缓存全废。',
+  pin:'钉住。一条记忆被钉进根段，就不靠召回也会每轮都出现。只有偏好和决定会自动进来，其余要人提。',
+  mute:'拉黑。某条库里记忆永远不进根段。不影响它被召回。',
+  load:'载重。召回结果的字数上限，超了就砍。桥有承重。',
+  rootseal:'根印。根段的 content hash。它一变，缓存就废一次；不变，一直命中。',
+  well:'井。记忆后端。现在是炉忆。想换向量库，写一个新插件挂上去就行。',
+  combp:'梳。判据的执行者。它只读判据，不改事实。',
+  watch:'看水。record 模式。请求原样进出，只把请求体录下来，一个字不改。',
+  cross:'过桥。assisted 模式。四段全跑。'
+};
+function showTip(node){
+  const k=node.dataset.t, d=TERMS[k]||TERMS[k+'p'];
+  if(!d) return;
+  const tip=$('#tip');
+  $('#tipt').textContent=node.textContent;
+  $('#tipb').textContent=d;
+  const w=Math.min(304, window.innerWidth-36);
+  tip.style.width=w+'px'; tip.hidden=false;
+  const r=node.getBoundingClientRect();
+  const h=tip.getBoundingClientRect().height||160;
+  let left=Math.max(12, Math.min(r.left-14, window.innerWidth-w-12));
+  let top=r.bottom+10;
+  if(top+h>window.innerHeight-12) top=Math.max(12, r.top-h-10);
+  tip.style.left=left+'px'; tip.style.top=top+'px';
+}
+$('#tipx').onclick=()=>{ $('#tip').hidden=true };
+
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x===b));
+  ['bridge','skills','mem','knobs','log'].forEach(t=>$('#t-'+t).hidden=(t!==b.dataset.t));
+});
+
+const KNOBS=[
+ {p:'pipeline.mode',t:'sel',opts:['assisted','record'],l:'模式'},
+ {p:'critic.enabled',t:'bool',l:'校'},
+ {p:'critic.min_chars',t:'num',l:'校 · 最小字数'},
+ {p:'critic.max_skills_chars',t:'num',l:'判据预算'},
+ {p:'pipeline.recall_k',t:'num',l:'汲 · k'},
+ {p:'pipeline.recall_hops',t:'num',l:'汲 · 跳数'},
+ {p:'pipeline.recall_char_budget',t:'num',l:'汲 · 载重'},
+ {p:'pipeline.recall_min_score',t:'num',l:'汲 · 门槛',step:'0.05'},
+ {p:'pipeline.history_turns',t:'num',l:'历史轮数'},
+ {p:'pipeline.max_msg_chars',t:'num',l:'单条上限'},
+ {p:'pipeline.stream_chunk',t:'num',l:'流式块'},
+ {p:'longterm.limit',t:'num',l:'根段条数'},
+ {p:'longterm.max_chars',t:'num',l:'根段字数'},
+ {p:'pipeline.luyi_k',t:'num',l:'忆调 · k'},
+ {p:'pipeline.luyi_hops',t:'num',l:'忆调 · 跳数'},
+ {p:'pipeline.luyi_budget',t:'num',l:'忆调 · 载重'},
+ {p:'pipeline.luyi_min_score',t:'num',l:'忆调 · 门槛',step:'0.05'},
+ {p:'pipeline.stream_delay',t:'num',l:'流式间隔(秒)',step:'0.005'},
+ {p:'pipeline.auto_ingest',t:'bool',l:'每轮自动记'},
+ {p:'pipeline.auto_ingest_chars',t:'num',l:'自动记 · 字数'},
+ {p:'pipeline.luyi_tool',t:'bool',l:'忆工具（search/add）'},
+ {p:'pipeline.fill_reasoning',t:'bool',l:'补 reasoning'},
+
+];
+const dig=(o,p)=>p.split('.').reduce((a,k)=>(a==null?a:a[k]),o);
+let ST=null, MEM=null, PL=null, CAT=null;
+
+async function boot(){
+  const bad=[];
+  async function g(p){ try{ return await jget(p) }catch(e){ bad.push(p.replace('/_harness/','')+' ✗'); return null } }
+  ST=await g('/_harness/state');
+  MEM=await g('/_harness/memory');
+  PL=await g('/_harness/plugins');
+  CAT=await g('/_harness/catalog');
+  const bar=$('#errbar');
+  if(bad.length){ bar.hidden=false; bar.textContent='接口没通：'+bad.join('  '); }
+  else if(!bar.dataset.keep){ bar.hidden=true; }
+  if(!ST){ $('#status').innerHTML='<div class="empty">桥没应。点一下底下那个“重载页面”。</div>'; return }
+  const safe=(n,f)=>{ try{ f() }catch(e){ reportErr('渲染 '+n+' 出错：'+(e&&e.message||e),'render:'+n,0,0) } };
+  safe('status',renderStatus); safe('plugins',renderPlugins); safe('skills',renderSkills);
+  safe('catalog',renderCatalog); safe('mem',renderMem); safe('knobs',renderKnobs); safe('log',renderLog);
+  $('#clock').textContent=new Date().toLocaleTimeString('zh-CN',{hour12:false});
+  if(!$('#orbpanel').hidden) renderOrb();
+}
+
+function renderStatus(){
+  const s=ST, m=(MEM&&MEM.version)||'—';
+  $('#status').innerHTML=`
+    <div class="kv"><b>模式</b><span>
+      <span class="tagline ${s.mode==='assisted'?'on':''}">${esc(s.mode)}</span>
+      <span class="tagline ${s.critic_enabled?'on':'off'}">校 ${s.critic_enabled?'开':'关'}</span></span></div>
+    <div class="kv"><b>上游</b><span class="num">${esc(s.upstream)}</span></div>
+    <div class="kv"><b>插件</b><span class="num">${esc((s.plugins||[]).join(' · '))}</span></div>
+    <div class="kv"><b><span class="term" data-t="rootseal">根印</span></b><span class="num" style="color:var(--brass-hi)">${esc(m)}</span></div>
+    <div class="kv"><b><span class="term" data-t="root">根段</span></b><span class="num">${(MEM&&MEM.count)||0} 条 · ${(MEM&&MEM.chars)||0} 字</span></div>`;
+}
+
+const PLNAME={'memory_luyi':'井 · 炉忆','critic_skill':'梳 · 判据'};
+function renderPlugins(){
+  const list=(PL&&PL.plugins)||[];
+  $('#plugins').innerHTML=list.map(p=>`
+    <div class="kv"><b>${esc(PLNAME[p.name]||p.name)}</b><span>
+      <span class="num" style="margin-right:8px">${esc(p.name)} · ${esc(p.kind)}</span>
+      <span class="tagline ${p.enabled?'on':'off'}" data-act="plug" data-n="${esc(p.name)}" data-e="${!p.enabled}">${p.enabled?'接上':'断开'}</span>
+    </span></div>`).join('')||'<div class="empty">没有插件。</div>';
+}
+
+function renderSkills(){
+  const list=ST.skills||[];
+  $('#skills').innerHTML=list.map(s=>`
+    <div class="skill">
+      <div class="top"><span class="nm">${esc(s.name)}</span>
+        <span style="margin-left:auto"><span class="tagline ${s.enabled?'on':'off'}" data-act="tog"
+          data-n="${esc(s.name)}" data-e="${!s.enabled}">${s.enabled?'开':'关'}</span></span></div>
+      <div class="meta">${esc(s.kind)} · p${s.priority} · ≥${s.min_chars}字${s.skip_if_code?' · 代码跳过':''}${(s.match_system_any&&s.match_system_any.length)?' · system:'+esc(s.match_system_any.join(',')):''} · ${s.body_chars}字</div>
+      ${s.essence?`<div class="ess">${esc(s.essence)}</div>`:''}
+    </div>`).join('')||'<div class="empty">没有判据。空着也是一种判据。</div>';
+  $('#scount').textContent=list.length+' 份';
+  $('#tskill').innerHTML='<option value="">自动筛</option>'+
+    list.map(s=>`<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
+}
+
+function renderCatalog(){
+  const list=(CAT&&CAT.skills)||[];
+  const pre=new Set((MEM&&MEM.preskills)||[]);
+  $('#ccount').textContent=list.length+' 份';
+  $('#catalog').innerHTML=list.map(s=>`
+    <div class="item">
+      <div class="txt">${esc(s.name)}
+        <div class="id">${s.frontmatter?'有头':'无头'} · ${s.bytes}B · ${esc(s.path.replace(HOMEPATH,''))}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;flex:0 0 auto">
+        <button class="act ${s.mounted?'':'warn'}" data-act="mount" data-p="${esc(s.path)}" data-on="${!s.mounted}">${s.mounted?'卸下校':'挂上校'}</button>
+        <button class="act" data-act="preskill" data-p="${esc(s.path)}" data-on="${!pre.has(s.path)}">${pre.has(s.path)?'撤前置':'前置'}</button>
+      </div>
+    </div>`).join('')||'<div class="empty">两个目录都空着。</div>';
+}
+
+function renderMem(){
+  const m=MEM||{}, st=m.store||{pin:[],mute:[],pending:[],log:[]};
+  const muted=new Set((st.mute||[]).map(String));
+  const pins=st.pin||[];
+  const pinText=new Set(pins.map(p=>p.text||''));
+
+  $('#pinfo').textContent=pins.length+' / 30';
+  $('#pins').innerHTML=pins.length?pins.map(p=>`
+    <div class="item"><div class="txt">${esc(p.text)}
+      <div class="id">${esc(p.kind||'pin')}</div></div>
+      <button class="act warn" data-act="demote" data-i="${esc(p.id)}">拔出</button></div>`).join('')
+    :'<div class="empty">一根钉子都没有。它靠的是自己浮上来的那些。</div>';
+
+  const logs=(st.log||[]).slice(-16).reverse();
+  $('#linfo').textContent=(st.log||[]).length+' 条';
+  $('#mlog').innerHTML=logs.length?logs.map(p=>{
+    const inPin=pinText.has(p.text);
+    return `<div class="item"><div class="txt">${esc(p.text)}
+      <div class="id">${esc(p.kind||'')} · ${esc(p.ts||'')}</div></div>
+      ${inPin?'<span class="tagline dim">在根段</span>'
+             :`<button class="act" data-act="promote" data-i="${esc(p.id)}">提到根段</button>`}</div>`;
+  }).join(''):'<div class="empty">它还没自己记下什么。聊下去，就有了。</div>';
+
+  const items=(m.items||[]).slice(0,60);
+  $('#rinfo').textContent=(m.count||0)+' 条 · v'+((m.version)||'—');
+  $('#ritems').innerHTML=items.length?items.map(it=>`
+    <div class="item" style="${muted.has(String(it.id))?'opacity:.34':''}">
+      <div class="txt">${esc(it.text)}<div class="id">#${esc(it.id)} · ${esc(it.kind)} · ${it.score}</div></div>
+      <button class="act ${muted.has(String(it.id))?'':'warn'}" data-act="mute"
+        data-i="${esc(it.id)}" data-on="${!muted.has(String(it.id))}">${muted.has(String(it.id))?'放回':'拉黑'}</button>
+    </div>`).join(''):'<div class="empty">记忆是空的。那你先说话。</div>';
+  $('#rtext').textContent=m.text||'';
+}
+
+function renderKnobs(){
+  $('#knobs').innerHTML=KNOBS.map(k=>{
+    const v=dig(ST,k.p);
+    if(k.t==='bool')return `<div class="kv"><b>${k.l}</b><span>
+      <span class="tagline ${v?'on':'off'}" data-act="setk" data-p="${k.p}" data-v="${!v}">${v?'开':'关'}</span></span></div>`;
+    if(k.t==='sel')return `<div class="kv"><b>${k.l}</b><span style="max-width:150px">
+      <select data-act="setk-sel" data-p="${k.p}">${k.opts.map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select></span></div>`;
+    return `<div class="kv"><b>${k.l}</b><span style="max-width:104px;display:block">
+      <input type="number" step="${k.step||'1'}" value="${esc(v)}" data-act="setk-num" data-p="${k.p}"></span></div>`;
+  }).join('');
+}
+
+function renderLog(){
+  const ev=(ST.recent||[]).slice().reverse().map(e=>{
+    const bad=['generate_error','review_error','tls_handshake_fail','plugin_error'].includes(e.ev);
+    const rest=Object.fromEntries(Object.entries(e).filter(([k])=>!['ts','ev','turn'].includes(k)));
+    return `<span style="color:var(--faint)">${esc((e.ts||'').slice(11))}</span> <span class="${bad?'evr':'ev'}">${esc(e.ev)}</span> <span style="color:#6E6A62">${esc(JSON.stringify(rest)).slice(0,190)}</span>`;
+  }).join('\n');
+  $('#trace').innerHTML=ev||'（今天还没有。桥是新的。）';
+  $('#ts').textContent=new Date().toLocaleTimeString('zh-CN',{hour12:false});
+}
+
+function renderOrb(){
+  const m=MEM||{};
+  $('#orbver').textContent='v'+((m.version)||'—')+' · '+((m.count)||0)+'条';
+  $('#orbtext').textContent=(m.text||'').slice(0,2600)||'空。';
+}
+
+/* ---------- 统一事件 ---------- */
+document.addEventListener('click', async e=>{
+  const term=e.target.closest('.term');
+  if(term){ showTip(term); return }
+
+  const el=e.target.closest('[data-act]');
+  if(!el){
+    /* 点空白处：关掉所有浮层 */
+    if($('#tip').contains(e.target)) return;
+    if(!$('#tip').hidden) $('#tip').hidden=true;
+    return;
+  }
+  const a=el.dataset.act;
+  if(a==='tog'){ await jpost('/_harness/skill',{name:el.dataset.n,enabled:el.dataset.e==='true'}); boot(); }
+  else if(a==='plug'){ await jpost('/_harness/plugins',{name:el.dataset.n,enabled:el.dataset.e==='true'}); boot(); }
+  else if(a==='mount'){ await jpost('/_harness/catalog',{path:el.dataset.p,on:el.dataset.on==='true'}); boot(); }
+  else if(a==='preskill'){ await jpost('/_harness/memory',{op:'preskill',path:el.dataset.p,on:el.dataset.on==='true'}); boot(); }
+  else if(a==='demote'){ await jpost('/_harness/memory',{op:'demote',id:el.dataset.i}); boot(); }
+  else if(a==='promote'){ await jpost('/_harness/memory',{op:'promote',id:el.dataset.i}); boot(); }
+  else if(a==='forget'){ await jpost('/_harness/memory',{op:'forget',id:el.dataset.i}); boot(); }
+  else if(a==='mute'){ await jpost('/_harness/memory',{op:'mute',id:el.dataset.i,on:el.dataset.on==='true'}); boot(); }
+  else if(a==='setk'){ await jpost('/_harness/config',{path:el.dataset.p,value:el.dataset.v==='true'}); boot(); }
+  else if(a==='addpin'){ const t=$('#pintext').value.trim(); if(!t)return;
+    await jpost('/_harness/memory',{op:'pin',text:t,on:true}); $('#pintext').value=''; boot(); }
+  else if(a==='rebuild'){ await jpost('/_harness/memory',{op:'rebuild'}); boot(); }
+  else if(a==='runtest'){ runTest(); }
+});
+
+document.addEventListener('change', async e=>{
+  const el=e.target.closest('[data-act]'); if(!el) return;
+  const a=el.dataset.act;
+  if(a==='setk-sel'){ await jpost('/_harness/config',{path:el.dataset.p,value:el.value}); boot(); }
+  else if(a==='setk-num'){ await jpost('/_harness/config',{path:el.dataset.p,value:el.value===''?0:Number(el.value)}); boot(); }
+});
+
+/* ---------- 浮球：点开 / 点关 / 拖走 / 点外面关 ---------- */
+(function(){
+  const orb=$('#orb'), panel=$('#orbpanel');
+  let down=false, moved=false, sx=0, sy=0, ox=0, oy=0;
+
+  orb.addEventListener('pointerdown', e=>{
+    down=true; moved=false; sx=e.clientX; sy=e.clientY;
+    const r=orb.getBoundingClientRect(); ox=r.left; oy=r.top;
+  });
+  orb.addEventListener('pointermove', e=>{
+    if(!down) return;
+    const dx=e.clientX-sx, dy=e.clientY-sy;
+    if(Math.abs(dx)+Math.abs(dy)>8) moved=true;
+    if(moved){
+      const nx=Math.max(6,Math.min(ox+dx, window.innerWidth-56));
+      const ny=Math.max(6,Math.min(oy+dy, window.innerHeight-56));
+      orb.style.left=nx+'px'; orb.style.top=ny+'px';
+      orb.style.right='auto'; orb.style.bottom='auto';
+    }
+  });
+  orb.addEventListener('pointerup', ()=>{
+    if(!down) return; down=false;
+    if(!moved){
+      const willOpen=panel.hidden;
+      panel.hidden=!willOpen;
+      if(willOpen){
+        renderOrb();
+        const r=orb.getBoundingClientRect();
+        panel.style.left=Math.max(12,Math.min(r.left-260, window.innerWidth-360))+'px';
+        panel.style.top=Math.max(12,r.top-330)+'px';
+        panel.style.right='auto'; panel.style.bottom='auto';
+      }
+    }
+  });
+  orb.addEventListener('pointercancel', ()=>{ down=false });
+
+  $('#orbx').onclick=(e)=>{ e.stopPropagation(); panel.hidden=true };
+
+  document.addEventListener('click', e=>{
+    if(panel.hidden) return;
+    if(orb.contains(e.target) || panel.contains(e.target)) return;
+    panel.hidden=true;
+  }, true);
+})();
+
+async function runTest(){
+  const text=$('#ttext').value.trim();
+  if(!text){alert('先往里面推一句话');return}
+  const r=$('#tres'); r.hidden=false; r.textContent='正在被摆弄……';
+  const res=await jpost('/_harness/skill/test',{text,skill:$('#tskill').value||undefined});
+  r.textContent=
+    `命中 ${(res.selected||[]).join(', ')||'无'}\n`+
+    `判适用 ${(res.applied||[]).join(', ')||'无'}\n`+
+    `改没改 ${res.changed}`+(res.note?'\n'+res.note:'')+
+    `\n字数 ${res.before_chars||0} → ${res.after_chars||0}\n\n`+(res.text||'');
+}
+
+const rb=document.getElementById('reloadBtn'); if(rb) rb.onclick=()=>location.reload();
+
+boot();
+setInterval(()=>{ if(!document.hidden) boot(); }, 20000);
+</script>
+<script>
+(function(){
+  document.addEventListener('pointerdown', function(e){
+    var el=e.target.closest('[data-act]');
+    if(!el) return;
+    el.style.transition='opacity .15s'; el.style.opacity='.35';
+    setTimeout(function(){ el.style.opacity=''; }, 420);
+  }, true);
+  window.__toast=function(t){
+    var d=document.getElementById('toast');
+    if(!d){ d=document.createElement('div'); d.id='toast'; document.body.appendChild(d); }
+    d.textContent=t;
+    d.style.opacity='1'; d.style.transform='translateX(-50%) translateY(0)';
+    clearTimeout(window.__tt);
+    window.__tt=setTimeout(function(){
+      d.style.opacity='0'; d.style.transform='translateX(-50%) translateY(10px)';
+    }, 1500);
+  };
+  var of=window.fetch.bind(window);
+  window.fetch=function(u,o){
+    var isPost=o&&String(o.method||'').toUpperCase()==='POST';
+    return of(u,o).then(function(r){
+      if(isPost) window.__toast(r.ok?'改好了':'没成（HTTP '+r.status+'）');
+      return r;
+    }).catch(function(e){
+      if(isPost) window.__toast('发不出去：'+(e&&e.message||e));
+      throw e;
+    });
+  };
+})();
+</script>
+</body>
+</html>
