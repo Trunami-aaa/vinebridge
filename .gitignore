@@ -1,0 +1,12 @@
+# 配置里有密钥
+config.json
+
+# 运行产物：完整对话原话、根段缓存、记忆数据
+logs/
+data/
+tls/
+memanvil/
+
+# Python
+__pycache__/
+*.pyc
