@@ -1,0 +1,63 @@
+{
+  "name": "vinebridge",
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8787,
+    "models": ["your-model-name"]
+  },
+  "upstream": {
+    "base_url": "https://api.openai.com/v1",
+    "api_key": "",
+    "timeout": 180
+  },
+  "pipeline": {
+    "mode": "record",
+    "history_turns": 12,
+    "recall_char_budget": 1400,
+    "recall_min_score": 0.35,
+    "recall_hops": 2,
+    "recall_k": 6,
+    "recall_max_queries": 3,
+    "stream_chunk": 12,
+    "stream_delay": 0.015,
+    "max_msg_chars": 12000,
+    "fill_reasoning": true,
+    "block_tools": ["query_memory", "get_memory_by_title"],
+    "luyi_tool": true,
+    "luyi_k": 6,
+    "luyi_hops": 2,
+    "luyi_budget": 1200,
+    "luyi_min_score": 0.2,
+    "auto_ingest": true,
+    "auto_ingest_chars": 2000
+  },
+  "plan": {
+    "enabled": true,
+    "model": "",
+    "max_tokens": 160
+  },
+  "critic": {
+    "enabled": false,
+    "model": "",
+    "min_chars": 800,
+    "skip_code": true,
+    "max_skills_chars": 4000,
+    "skills": ["skills/tone.md"],
+    "skill_states": {}
+  },
+  "longterm": {
+    "enabled": true,
+    "limit": 60,
+    "max_chars": 2600,
+    "ttl_seconds": 600,
+    "kinds_exclude": ["note"],
+    "skills": [],
+    "skill_chars": 1200
+  },
+  "memory_luyi": {
+    "mem_dir": "./memanvil",
+    "timeout": 25
+  },
+  "plugins": ["memory_luyi", "critic_skill"],
+  "log_stdout": true
+}
