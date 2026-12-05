@@ -151,6 +151,11 @@ footer{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);text-al
   <section id="t-bridge">
     <div class="card"><h2>此刻<small id="clock"></small></h2>
       <div id="status"><div class="empty">正在把底下的东西捞上来……</div></div></div>
+    <div class="card"><h2>上游<small id="upMsk"></small></h2>
+      <div id="upstream"></div>
+      <div class="row" style="margin-top:14px"><button class="act" data-act="ping" style="flex:1">试一下通不通</button></div>
+      <pre id="pingres" hidden></pre>
+    </div>
     <div class="card"><h2>插件<small>接上的手</small></h2><div id="plugins"></div></div>
     <div class="card"><h2>四段</h2>
       <div class="kv"><b><span class="term" data-t="probe">探</span></b><span>只给它根段和那一句话，吐出检索计划</span></div>
@@ -330,6 +335,27 @@ function renderStatus(){
 }
 
 const PLNAME={'memory_luyi':'井 · 炉忆','critic_skill':'梳 · 判据'};
+function renderUpstream(){
+  const s=ST||{};
+  const dm=((s.server_models||[])[0])||'';
+  const mk=$('#upMsk');
+  if(mk) mk.textContent=s.upstream_key_set?('key '+s.upstream_key_mask):'还没填 key';
+  const box=$('#upstream'); if(!box) return;
+  box.innerHTML=`
+    <div class="kv"><b>base URL</b><span style="max-width:62%">
+      <input data-act="up" data-p="upstream.base_url" value="${esc(s.upstream||'')}" placeholder="https://api.example.com/v1"></span></div>
+    <div class="kv"><b>API Key</b><span style="max-width:62%">
+      <input data-act="up" data-p="upstream.api_key" value="" placeholder="${esc(s.upstream_key_mask||'粘贴 key，留空则不变')}"></span></div>
+    <div class="kv"><b>模型名</b><span style="max-width:62%">
+      <input data-act="model" data-p="server.models.0" value="${esc(dm)}" placeholder="deepseek-chat"></span></div>
+    <div class="kv"><b>探用模型</b><span style="max-width:62%">
+      <input data-act="up" data-p="plan.model" value="${esc(s.plan_model||'')}" placeholder="留空 = 跟模型名"></span></div>
+    <div class="kv"><b>校用模型</b><span style="max-width:62%">
+      <input data-act="up" data-p="critic.model" value="${esc(s.critic_model||'')}" placeholder="留空 = 跟模型名"></span></div>
+    <div class="kv"><b>超时（秒）</b><span style="max-width:104px;display:block">
+      <input type="number" data-act="up" data-p="upstream.timeout" value="${esc(s.upstream_timeout||180)}"></span></div>`;
+}
+
 function renderPlugins(){
   const list=(PL&&PL.plugins)||[];
   $('#plugins').innerHTML=list.map(p=>`
@@ -458,9 +484,22 @@ document.addEventListener('click', async e=>{
     await jpost('/_harness/memory',{op:'pin',text:t,on:true}); $('#pintext').value=''; boot(); }
   else if(a==='rebuild'){ await jpost('/_harness/memory',{op:'rebuild'}); boot(); }
   else if(a==='runtest'){ runTest(); }
+  else if(a==='ping'){ pingUp(); }
 });
 
 document.addEventListener('change', async e=>{
+  const up=e.target.closest('[data-act="up"],[data-act="model"]');
+  if(up){
+    const p=up.dataset.p; let v=up.value;
+    if(p==='server.models.0'){
+      const cur=(ST.server_models||[]).slice(); cur[0]=v||cur[0]||'';
+      await jpost('/_harness/config',{path:'server.models',value:cur});
+      boot(); return;
+    }
+    if(p==='upstream.timeout') v=Number(v)||180;
+    await jpost('/_harness/config',{path:p,value:v});
+    boot(); return;
+  }
   const el=e.target.closest('[data-act]'); if(!el) return;
   const a=el.dataset.act;
   if(a==='setk-sel'){ await jpost('/_harness/config',{path:el.dataset.p,value:el.value}); boot(); }
@@ -511,6 +550,17 @@ document.addEventListener('change', async e=>{
     panel.hidden=true;
   }, true);
 })();
+
+async function pingUp(){
+  const r=$('#pingres'); if(!r) return;
+  r.hidden=false; r.textContent='正在敲一下……';
+  try{
+    const res=await jpost('/_harness/ping',{model:((ST.server_models||[])[0])||''});
+    r.textContent=res.ok
+      ? ('通了 '+res.ms+' ms\n模型 '+(res.model||'')+'\n回复 '+(res.reply||'(空)')+'\n上游 '+(res.upstream||''))
+      : ('没通 '+(res.ms||0)+' ms\n模型 '+(res.model||'?')+'\n'+(res.error||''));
+  }catch(e){ r.textContent='请求失败：'+((e&&e.message)||e); }
+}
 
 async function runTest(){
   const text=$('#ttext').value.trim();
