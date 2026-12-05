@@ -198,6 +198,19 @@ http://127.0.0.1:8787/console
 
 单文件，也能直接双击打开。状态、判据开关、根段增删、所有参数、试梳、日志。
 
+**上游也在里面改**：base URL、API Key（写入后只显示 `sk-…abcd`、留空不覆盖）、模型名、探用模型、校用模型、超时。旁边一个「试一下通不通」，直接打一个 `ping` 到上游，把状态码和毫秒数贴在页面上。
+
+**这些都能交给 AI 改。** 全部走同一套 HTTP：
+
+```
+POST /_harness/config   {"path":"upstream.base_url","value":"https://…"}
+POST /_harness/config   {"path":"upstream.api_key","value":"sk-…"}
+POST /_harness/config   {"path":"server.models","value":["模型名"]}
+POST /_harness/ping     {"model":"模型名"}
+```
+
+所以你对自己的 AI 说「把上游换成 xxx，key 是 xxx，模型用 yyy」，它可以自己去改、自己 ping 验证。
+
 ---
 
 ## 实测
