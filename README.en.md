@@ -200,6 +200,19 @@ http://127.0.0.1:8787/console
 
 Single file; can also be opened directly. Status, per-skill switches, root-segment editing, every tunable, a scratchpad to test criteria, and the event log.
 
+**The upstream is editable there too**: base URL, API key (masked to `sk-…abcd` once saved; leaving the field empty does not overwrite), model name, probe model, review model, timeout. Next to it, a *ping* button that hits the upstream for real and prints the status and latency on the page.
+
+**Your AI can change all of this.** Same HTTP surface:
+
+```
+POST /_harness/config   {"path":"upstream.base_url","value":"https://…"}
+POST /_harness/config   {"path":"upstream.api_key","value":"sk-…"}
+POST /_harness/config   {"path":"server.models","value":["model-name"]}
+POST /_harness/ping     {"model":"model-name"}
+```
+
+So you can just tell your assistant: “switch my upstream to X, key is Y, model is Z” — and it can change it and verify it itself.
+
 ---
 
 ## Measured
