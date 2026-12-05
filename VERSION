@@ -1,1 +1,13 @@
 0.4.0
+
+两种控制台：
+- 网页版：ui.html（浏览器打开 http://127.0.0.1:8787/console）
+- App 版：app/（ToolPkg，工具箱里叫「蔓桥·控制台」）
+
+App 版配色：灰白石墨 + 浅蓝（#F4F5F7 / #1C1E21 / #4A90D9）
+网页版配色：墨黑 + 铜（两套并存，App 优先）
+
+App 版已知限制：
+- Compose DSL 没有 setTimeout / useEffect，首屏用 Promise 链回写 state
+- 按下反馈靠 containerColor 变深（180ms），不靠 modifier alpha
+- 五个页签：桥 / 上游 / 判据 / 根段 / 桥记
