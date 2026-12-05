@@ -154,6 +154,27 @@ def load_plugins():
                   tb=traceback.format_exc()[-800:])
 
 
+STAGE_ORDER = ("before_probe", "after_probe", "after_recall",
+               "before_generate", "after_generate", "before_deliver")
+
+
+def run_stages(at, ctx, turn_id):
+    """用户自定义阶段。插件写 kind = "stage"，声明 at，实现 run(ctx)->ctx。"""
+    if at not in STAGE_ORDER:
+        return ctx
+    for p in sorted([x for x in PLUGINS
+                     if getattr(x, "kind", "") == "stage" and getattr(x, "at", "") == at],
+                    key=lambda x: getattr(x, "order", 50)):
+        try:
+            out = p.run(dict(ctx), turn_id)
+            if isinstance(out, dict):
+                ctx = out
+        except Exception as e:
+            trace(turn_id, "stage_error", at=at, name=getattr(p, "name", "?"),
+                  err="%s" % e)
+    return ctx
+
+
 def find_plugin(kind):
     for p in PLUGINS:
         if getattr(p, "kind", "") == kind:
@@ -1059,11 +1080,20 @@ class Handler(BaseHTTPRequestHandler):
         prefix = static_prefix()
         user_text = last_user_text(body.get("messages") or [])
 
-        plan = do_plan(body, prefix, user_text, turn_id)
+        ctx = {"body": body, "prefix": prefix, "user_text": user_text,
+               "recalled": "", "draft": "", "final": ""}
+        ctx = run_stages("before_probe", ctx, turn_id)
+        plan = do_plan(body, prefix, ctx.get("user_text") or user_text, turn_id)
+        ctx["plan"] = plan
+        ctx = run_stages("after_probe", ctx, turn_id)
         recalled, _items = do_recall(plan, turn_id)
+        ctx["recalled"] = recalled or ""
+        ctx = run_stages("after_recall", ctx, turn_id)
+        recalled = ctx.get("recalled") or ""
 
         gen_body = json.loads(json.dumps(body))
-        gen_body["messages"] = assemble(body, prefix, recalled)
+        ctx = run_stages("before_generate", ctx, turn_id)
+        gen_body["messages"] = assemble(ctx.get("body") or body, prefix, recalled)
         gen_body["stream"] = False
         gen_body.pop("stream_options", None)
 
@@ -1111,6 +1141,10 @@ class Handler(BaseHTTPRequestHandler):
         draft = message.get("content") or ""
         has_tools = bool(message.get("tool_calls"))
 
+        ctx["draft"] = draft
+        ctx = run_stages("after_generate", ctx, turn_id)
+        draft = ctx.get("draft") or draft
+
         final = draft
         if not has_tools and draft:
             sys_text = "\n".join(
@@ -1129,6 +1163,12 @@ class Handler(BaseHTTPRequestHandler):
               hit=u.get("prompt_cache_hit_tokens"),
               miss=u.get("prompt_cache_miss_tokens"),
               out_tok=u.get("completion_tokens"))
+
+        ctx["final"] = final
+        ctx = run_stages("before_deliver", ctx, turn_id)
+        final = ctx.get("final") or final
+        if final != draft:
+            message["content"] = final
 
         # 每轮自动落一笔：细节不靠模型记得，靠这里记下
         if not has_tools and CFG["pipeline"].get("auto_ingest", True):
