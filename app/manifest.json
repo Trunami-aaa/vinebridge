@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "toolpkg_id": "com.vinebridge.console",
+  "version": "0.4.0",
+  "api_version": "1.0.0",
+  "main": "dist/main.js",
+  "display_name": {
+    "zh": "蔓桥·控制台",
+    "en": "Vinebridge Console"
+  },
+  "description": {
+    "zh": "蔓桥的控制台：上游、模型、判据、根段、桥记。灰白石墨配浅蓝。",
+    "en": "Console for Vinebridge: upstream, models, criteria, root memory, trace."
+  },
+  "subpackages": [],
+  "resources": []
+}
