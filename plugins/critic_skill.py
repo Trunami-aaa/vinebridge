@@ -34,7 +34,7 @@
 import json
 import os
 
-SKILL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skills")
+SKILL_DIR = "/sdcard/Download/Operit/skills"
 # 如果你有一条固定的署名行（写完末尾都会带），填在这里；不想要就留空
 SEAL_LINE = ""
 
@@ -45,7 +45,7 @@ REVIEW_SYS = (
     "第三步：输出一行 JSON，不换行，不解释：\n"
     '{"applied":["判据名"],"changed":true或false,"text":"改写后的全文"}\n'
     "没有任何判据适用时，返回 {\"applied\":[],\"changed\":false,\"text\":\"原文\"}。\n"
-    "原文最后如果是一条固定的署名行，必须原样留在最后一行，"
+    "原文最后如果是封印行（以 Made by 开头的那一行），必须原样留在最后一行，"
     "一个字都不许动，也不许在它后面再加任何内容。\n"
 )
 
@@ -267,6 +267,6 @@ class Plugin(object):
         if len(new_text) < len(text) * 0.5 or len(new_text) > len(text) * 1.6:
             return text, False, applied
         # 护栏二：原文带印，改写后印必须还在最后一行
-        if SEAL_LINE in text and SEAL_LINE not in new_text:
+        if SEAL_LINE and SEAL_LINE in text and SEAL_LINE not in new_text:
             return text, False, applied
         return new_text, True, applied
