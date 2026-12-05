@@ -181,8 +181,13 @@ after_generate  写之后        before_deliver  交付之前
 
 ```bash
 cp config.example.json config.json    # 填 upstream.base_url / api_key
-python3 harness.py                    # 监听 0.0.0.0:8787
+bash start.sh                         # 后台起；自己找 python3，不依赖 PATH
+bash restart.sh                       # 改了配置或代码：重启 + 自检
+bash stop.sh                          # 停
+bash status.sh                        # 看 pid / health / 最近 trace
 ```
+
+start.sh 会自己找 python3（PATH → /usr/bin → /usr/local/bin → termux → /system/bin），找不到就明确告诉你试过哪些路径，而不是静默地起不来。起完会等健康检查通过才返回，失败时把 stderr 和端口占用都打出来。
 
 然后把客户端 API Base 改成 `http://127.0.0.1:8787/v1`。
 
@@ -192,30 +197,17 @@ python3 harness.py                    # 监听 0.0.0.0:8787
 
 ## 控制台
 
-**两种，装哪个都行。**
-
-| | 怎么开 | 什么时候用 |
-|---|---|---|
-| **App** | 工具箱 → 「蔓桥·控制台」 | 手机上看，不依赖浏览器 |
-| **网页** | `http://127.0.0.1:8787/console` | 电脑上看，或 App 装不上时 |
-
-App 版在 `app/` 目录，是一个 ToolPkg。装法：
+浏览器打开：
 
 ```
-把 app/ 整个文件夹（或 app/manifest.json）交给 Operit 的 debug_install_toolpkg，
-它自己打包并装到 external packages。
+http://127.0.0.1:8787/console
 ```
 
-配色：**灰白石墨 + 浅蓝**（`#F4F5F7` / `#1C1E21` / `#4A90D9`），五个页签：桥 / 上游 / 判据 / 根段 / 桥记。
+单文件，也能直接双击打开。状态、上游、判据开关、根段增删、所有参数、试梳、日志。
 
-每个按钮按下都有回音：容器色变深一档 180ms，不是没有反馈。
+配色：灰白石墨 + 浅蓝（`#F4F5F7` / `#1C1E21` / `#4A90D9`），五个页签：桥 / 上游 / 判据 / 根段 / 桥记。每个按钮按下都有回音。
 
-### 写 Compose DSL 时要知道的两件事
-
-1. **没有 `setTimeout` / `useEffect`。** 首屏加载要用 Promise 链回写 `setState`，宿主在 action 完成后重渲染。
-2. **`modifier` 不能传 `{alpha}`。** 按下反馈靠 `containerColor` 变深，不靠透明度。
-
-**上游也在里面改**：base URL、API Key（写入后只显示 `sk-…abcd`、留空不覆盖）、模型名、探用模型、校用模型、超时。旁边一个「试一下通不通」，直接打一个 `ping` 到上游，把状态码和毫秒数贴在页面上。
+**上游也在里面改**：base URL、API Key（写入后只显示 `sk-…abcd`、留空不覆盖）、模型名、探用模型、校用模型、超时。旁边一个「试一下通不通」，直接打一个 `ping` 到上游，把状态码和毫秒数贴在页面上。模型库可以「去问上游」，列表直接勾选挂上或摘掉。
 
 **这些都能交给 AI 改。** 全部走同一套 HTTP：
 
@@ -224,9 +216,9 @@ POST /_harness/config   {"path":"upstream.base_url","value":"https://…"}
 POST /_harness/config   {"path":"upstream.api_key","value":"sk-…"}
 POST /_harness/config   {"path":"server.models","value":["模型名"]}
 POST /_harness/ping     {"model":"模型名"}
+POST /_harness/models   {"action":"enable","model":"模型名"}
+GET  /_harness/models?refresh=1
 ```
-
-所以你对自己的 AI 说「把上游换成 xxx，key 是 xxx，模型用 yyy」，它可以自己去改、自己 ping 验证。
 
 ---
 
