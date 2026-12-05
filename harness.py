@@ -980,6 +980,8 @@ class Handler(BaseHTTPRequestHandler):
                   src=str(body.get("src"))[:120], line=body.get("line"),
                   col=body.get("col"))
             return self._send(200, {"ok": True})
+        if path == "/_harness/ping":
+            return self._ping_upstream(raw)
         if path == "/_harness/memory":
             return self._memory_op(raw)
         if path == "/_harness/plugins":
@@ -1517,6 +1519,31 @@ class Handler(BaseHTTPRequestHandler):
         trace("-", "preset_apply", preset=preset)
         return self._send(200, {"ok": True, "preset": preset, "state": state_payload()})
 
+    def _ping_upstream(self, raw):
+        try:
+            body = json.loads(raw.decode("utf-8", "replace") or "{}")
+        except Exception:
+            body = {}
+        model = str(body.get("model") or "").strip() or             (CFG.get("plan") or {}).get("model") or             (CFG["server"].get("models") or [""])[0]
+        if not model:
+            return self._send(400, {"ok": False, "error": "还没有模型名"})
+        payload = {"model": model, "stream": False, "max_tokens": 8,
+                   "messages": [{"role": "user", "content": "ping"}]}
+        t0 = time.time()
+        obj, err = call_upstream_json(payload, timeout=30)
+        ms = int((time.time() - t0) * 1000)
+        if err:
+            trace("-", "ping_fail", model=model, ms=ms, err=err[:200])
+            return self._send(200, {"ok": False, "ms": ms, "model": model, "error": err})
+        got = ""
+        try:
+            got = (obj["choices"][0]["message"].get("content") or "")[:60]
+        except Exception:
+            pass
+        trace("-", "ping_ok", model=model, ms=ms)
+        return self._send(200, {"ok": True, "ms": ms, "model": model,
+                                "reply": got, "upstream": CFG["upstream"]["base_url"]})
+
     def _plugin_toggle(self, raw):
         try:
             body = json.loads(raw.decode("utf-8", "replace") or "{}")
@@ -1588,7 +1615,16 @@ class Handler(BaseHTTPRequestHandler):
             if k not in node or not isinstance(node[k], dict):
                 return self._send(400, {"error": "bad path: " + pth})
             node = node[k]
-        node[keys[-1]] = body.get("value")
+        val = body.get("value")
+        if pth == "upstream.api_key":
+            if not str(val or "").strip():
+                return self._send(200, {"ok": True, "path": pth, "skipped": "empty key"})
+            val = str(val).strip()
+        if pth == "upstream.base_url":
+            val = str(val or "").strip().rstrip("/")
+            if val and not val.endswith("/v1"):
+                val = val + "/v1"
+        node[keys[-1]] = val
         save_config()
         load_plugins()
         try:
@@ -1646,12 +1682,27 @@ def save_config():
         return False
 
 
+def _mask_key(k):
+    k = (k or "").strip()
+    if not k:
+        return ""
+    if len(k) <= 8:
+        return "****"
+    return k[:3] + "…" + k[-4:]
+
+
 def state_payload():
     crit = find_plugin("critic")
     return {
         "name": CFG.get("name") or "蔓桥",
         "mode": CFG["pipeline"]["mode"],
         "upstream": CFG["upstream"]["base_url"],
+        "upstream_key_set": bool((CFG["upstream"].get("api_key") or "").strip()),
+        "upstream_key_mask": _mask_key(CFG["upstream"].get("api_key") or ""),
+        "upstream_timeout": CFG["upstream"].get("timeout", 180),
+        "plan_model": (CFG.get("plan") or {}).get("model") or "",
+        "critic_model": (CFG.get("critic") or {}).get("model") or "",
+        "server_models": CFG["server"].get("models") or [],
         "plugins": [getattr(p, "name", "?") for p in PLUGINS],
         "critic_enabled": bool(CFG["critic"].get("enabled")),
         "skills": crit.describe() if (crit and hasattr(crit, "describe")) else [],
