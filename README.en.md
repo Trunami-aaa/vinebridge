@@ -1,20 +1,30 @@
-# vinebridge
+# vinebridge — near-infinite context for LLM chat
 
-**A gateway that moves retrieval and review outside the model.**
+[中文](README.md)
 
-Not a smarter agent. A different place to put the constraints.
+**Split a conversation into stages, then move most of them outside the model.**
+
+Not to make it smarter. To make it impossible to obey halfway — without hitting the context ceiling.
 
 ---
 
-## The problem it tries to solve
+## It does two things at once
 
-Today we steer AI with two things: prompts and workflows.
+**1. Near-infinite context.**
 
-Both are *suggestions*. A model can read them and not follow, follow halfway, or skip them entirely. The more detailed you write, the more compliant it looks — until you phrase the question differently.
+Each turn, the model does not see "the whole history". It sees: **a stable prefix + a small stack of freshly retrieved memory + the last few turns.**
 
-vinebridge changes the position instead.
+Everything older lives in a separate store. Each turn draws from it on demand, bounded by a budget.
 
-**Retrieval happens before the model. Review happens after it. The model only owns the middle.**
+By turn 200 the context is still the same size, and the bill is still the same. **Not by filling the room — by taking a small stack from the shelf onto the workbench.**
+
+**2. Constraints in the pipeline, not in the prompt.**
+
+Prompts and workflows are *suggestions*. A model can skip them, half-follow them, or follow them until you rephrase the question.
+
+vinebridge changes the position instead:
+
+> **Retrieval happens before the model. Review happens after it. The model only owns the middle.**
 
 It never receives context that wasn't retrieved, and it cannot hand back an answer that wasn't reviewed. Not because it obeys — because the pipeline leaves it no detour.
 
@@ -22,16 +32,121 @@ It never receives context that wasn't retrieved, and it cannot hand back an answ
 
 ---
 
-## Four stages
+## The default four stages
 
 | Stage | What happens | Visible to the model? |
 |---|---|---|
-| **Probe** | Gives it only a memory summary and the latest line; it returns a one-line JSON retrieval plan | yes, but it only writes JSON |
-| **Draw** | Code runs the memory search, trims to budget, assembles a small stack | **no** |
+| **Probe** | Gets only a memory summary and the latest line; returns a one-line JSON plan | yes, but it only writes JSON |
+| **Draw** | Code searches memory with multi-hop, trims to budget, assembles a small stack | **no** |
 | **Compose** | Assembles and calls the upstream model | this is its whole world |
 | **Comb** | A second model reads your criteria and rewrites the answer | **no** |
 
-Probe and Draw sit before the model. Comb sits after it.
+**These four are only the default. The real structure is the stage hook.**
+
+---
+
+## You can build your own pipeline
+
+This is the part worth seeing: **the pipeline is not hardcoded — it's a chain of pluggable hooks.**
+
+Write a `plugins/xxx.py`, declare `kind = "stage"` and where it attaches, implement `run(ctx, turn_id)`:
+
+```python
+class Plugin:
+    name  = "my_stage"
+    kind  = "stage"
+    at    = "after_generate"     # where it attaches
+    order = 50                   # ordering within the same slot
+
+    def run(self, ctx, turn_id):
+        # ctx carries everything about this turn
+        #   body        raw request body (mutable)
+        #   prefix      stable prefix
+        #   user_text   what the user just said
+        #   plan        the retrieval plan Probe produced
+        #   recalled    the stack Draw assembled
+        #   draft       what Compose wrote
+        #   final       what is about to be delivered
+        ctx["final"] = transform(ctx["draft"])
+        return ctx                   # returned dict flows to the next hook
+```
+
+Six slots:
+
+```
+before_probe    after_probe
+after_recall    before_generate
+after_generate  before_deliver
+```
+
+`before_generate` can rewrite the whole `messages` array; `after_generate` can edit `draft`; `before_deliver` can edit `final`.
+
+**Multiple hooks may share a slot — they run in `order`.**
+
+---
+
+## Design notes: how this thing came about
+
+If you want to build your own, this section is worth more than the code.
+
+### 1. Find the single funnel
+
+Every LLM turn eventually passes through **one function**: the one that packs system, history and tools into a request.
+
+**Every enforceable thing must attach around that function.** Anything elsewhere is a suggestion.
+
+Find it and you have all the leverage. Miss it and every workflow you write is decoration.
+
+### 2. Decide who owns which segment
+
+```
+Probe   ← sees only a summary and one line, no history (cheaper, and less drift)
+Draw    ← code does it; the model never knows
+Compose ← the model's only ownership
+Comb    ← another model, another context
+```
+
+**Each stage gets the minimum information it needs to do its one job.** Probe doesn't need to see the answer. Comb doesn't need to see the retrieval. Less information means a cheaper and more accurate stage.
+
+### 3. Context is not how much you store — it's how much you fetch per turn
+
+Your store can be unbounded. The context window cannot.
+
+So the thing worth designing is the **retrieval policy**, not the store:
+
+- Who decides what to fetch? (Default: the model writes the plan. Swap in keyword extraction for speed, at some cost in quality.)
+- How much? (Hard budget. Cut when exceeded.)
+- When *not* to fetch? (Small talk, pure code, single-step ops — skip entirely and save a whole model call.)
+- What if the retrieval is bad? (Score below threshold → return nothing and let it answer bare. **Better nothing than noise you paid for.**)
+
+### 4. Caching hinges on ordering, not length
+
+Prefix caching only looks at **whether the bytes match**. One character changes and everything after it is invalidated.
+
+So the assembly order must be: **least-changing first, most-changing last.**
+
+```
+character card → prefix.md → root segment → history → this turn's recall + new message
+```
+
+When the root segment changes, only its own small tail is invalidated — not the tens of thousands of tokens in front.
+
+Measured: `prompt 2146 / hit 1664` — 77.5% at cache price.
+
+### 5. Remove tools that steal the job; add one that should be pressed
+
+When a model doesn't know what to do, it presses every button it can see. If your memory store also exposes a tool named `query_memory`, the model will never use the stack you so carefully assembled.
+
+**Do both:**
+
+- Remove the thief (`block_tools`)
+- Add the one that should be pressed (`luyi_search` / `luyi_add`) — **injected tools**: the model believes it called something, but the request never leaves the gateway, and the client never sees them
+
+### 6. Separate writing from reading
+
+"Store this sentence" and "show it every turn" are two different decisions.
+
+vinebridge splits them: **ingest** is always direct; **the root segment** (the small stack carried every turn) is curated. By default only preferences and decisions get in; everything else is recalled on demand.
 
 ---
 
@@ -39,10 +154,8 @@ Probe and Draw sit before the model. Comb sits after it.
 
 | | Read | Write |
 |---|---|---|
-| **Automatic** | Probe / Draw, every turn | Every turn's raw exchange is stored |
-| **On demand** | `luyi_search` — when the model asks | `luyi_add` — when the model decides it matters |
-
-The on-demand ones are **injected tools**: the model believes it called a tool, but the request never leaves the gateway. The client never sees them.
+| **Automatic** | Probe / Draw, every turn | Raw exchange stored every turn |
+| **On demand** | `luyi_search` | `luyi_add` |
 
 ---
 
@@ -50,34 +163,32 @@ The on-demand ones are **injected tools**: the model believes it called a tool, 
 
 **Any client that lets you set a custom API base URL.**
 
-vinebridge speaks plain OpenAI-compatible HTTP. It is **not** tied to any particular app — the author tested it on [Operit](https://github.com/AAswordman/Operit) (an Android agent platform), which is why the screenshots and the edge cases in this README sound like Android problems. Cherry Studio, OpenWebUI, LobeChat, or your own script will work the same way.
+Plain OpenAI-compatible HTTP, not tied to any app. The author tested it on [Operit](https://github.com/AAswordman/Operit) (an Android agent platform), which is why the edge cases here sound like Android problems — Cherry Studio, OpenWebUI, LobeChat or your own script work the same way.
 
-You need:
-
-- Python 3.9+ (standard library only — no pip install)
+- Python 3.9+ (standard library only)
 - An OpenAI-compatible upstream (base URL + key)
-- A memory backend. The default one expects the `luyi` CLI in `./memanvil`. Don't have it? Either drop it in, or write a 15-line `memory` plugin — the interface is documented at the top of `plugins/memory_luyi.py`.
+- A memory backend. The default shells out to the `luyi` CLI in `./memanvil`; without it, write a 15-line `memory` plugin — the interface is documented at the top of `plugins/memory_luyi.py`
 
 ---
 
 ## Install
 
-**Don't install it by hand. Give this repository to your own AI and let it do the work.**
+**Don't do it by hand. Hand the repo to your own AI.**
 
-> Read `README.md` and `config.example.json` in this repository. Install vinebridge on my machine: create `config.json` from the example, ask me for my upstream base URL and API key, make sure the memory backend path resolves, start the service on port 8787, and then verify `/health` returns ok. Tell me what you changed.
+> Read `README.md` and `config.example.json` in this repo. Install vinebridge on my machine: generate `config.json` from the example, ask me for my upstream base URL and key, make the memory backend path resolve, start the service on port 8787, then check that `/health` returns ok. Tell me what you changed.
 
-That's the whole instruction. A model that can read files and run commands will figure out the rest.
+That's it. A model that can read files and run commands will figure out the rest.
 
-If you insist on doing it yourself:
+If you insist:
 
 ```bash
-cp config.example.json config.json    # fill in upstream.base_url / api_key
+cp config.example.json config.json    # upstream.base_url / api_key
 python3 harness.py                    # listens on 0.0.0.0:8787
 ```
 
-Then point your client's API base at `http://127.0.0.1:8787/v1`.
+Point your client's API base at `http://127.0.0.1:8787/v1`.
 
-**Start with `mode: "record"`.** That mode is a transparent proxy — requests pass through untouched, and the gateway only saves the request body. Run one turn, look at `logs/raw/`, and you'll see exactly what your client sends. Once that looks sane, switch to `assisted` and the four stages begin.
+**Start with `mode: "record"`** — a transparent proxy that only saves the request body. Run one turn, look inside `logs/raw/`, and see exactly what your client sends. Then switch to `assisted`.
 
 ---
 
@@ -87,74 +198,52 @@ Then point your client's API base at `http://127.0.0.1:8787/v1`.
 http://127.0.0.1:8787/console
 ```
 
-`ui.html` is a single file and can also be opened directly. It shows status, per-skill switches and mounting, root-segment editing, every tunable parameter, a scratchpad to test criteria against a piece of text, and the event log.
+Single file; can also be opened directly. Status, per-skill switches, root-segment editing, every tunable, a scratchpad to test criteria, and the event log.
 
 ---
 
 ## Measured
 
-One run, one provider. Not a benchmark — a data point.
-
-DeepSeek `deepseek-chat`, one turn:
+One run, one provider. Not a benchmark. DeepSeek `deepseek-chat`:
 
 ```
-Probe   1884 ms   → 3 queries
-Draw    1807 ms   → 11 hits / 781 chars
-Compose  +2.4 s   → 201 chars
-total   6077 ms   prompt 2146   hit 1664   miss 482
+Probe 1884 ms · Draw 1807 ms · Compose +2.4s · total 6077 ms
+prompt 2146  hit 1664  miss 482
 ```
-
-`hit 1664` is cached input tokens — 77.5% of the prompt.
-
-That number isn't tuned. It's *ordered*:
-
-```
-character card (rarely changes) → prefix.md (rarely changes) → root segment (changes every 10 min)
-```
-
-Stable first, volatile last. When the root segment changes, it only invalidates its own small tail — not the tens of thousands of tokens in front of it.
 
 ---
 
 ## Known limitations
 
-These are honest, not boilerplate:
-
-1. **Only tested against DeepSeek.** Other providers may need `fill_reasoning` tuning — some thinking modes require the assistant message to carry back `reasoning_content`, which most clients don't store. This gateway fills it in.
-2. **Time-to-first-token = Probe + Draw + Compose.** Internally it buffers the full completion before replaying (so it can review it), which makes the streaming "fake". `stream_delay` only adds rhythm to the replay.
-3. **Probe costs one extra full model call per turn** (1.5–2.5 s). You can disable it, or replace it with keyword extraction — quality drops.
-4. **Comb only fires on long answers** (800+ chars by default). Short replies are not reviewed.
-5. **Requires a client with a configurable API base URL.** No way around that.
-6. **The default memory backend shells out to another project's CLI.** You can run without it — write a `memory` plugin, it's about 15 lines.
+1. **Only tested against DeepSeek.** Other providers may need `fill_reasoning` tuning
+2. **Time-to-first-token = Probe + Draw + Compose.** It buffers before replaying (so it can review), which makes streaming "fake"
+3. **Probe costs one extra full model call per turn** (1.5–2.5 s). Can be disabled
+4. **Comb only fires on long answers** (800+ chars by default)
+5. **Client must support a custom API base URL**
+6. **Default memory backend shells out to another project's CLI** — optional
 
 ---
 
-## Where help would be most welcome
+## Where help is most welcome
 
-Ordered by how much I think it matters:
+1. Other upstreams (Anthropic `/v1/messages`, Gemini, thinking-mode quirks)
+2. Faster retrieval — Probe as a full model call is expensive
+3. **More stage-plugin examples** — this slot is nearly empty and is the most complete extension point
+4. Mobile console polish
+5. Tests
 
-1. **Other upstreams** — Anthropic `/v1/messages`, Gemini, and the various thinking-mode quirks
-2. **A faster retrieval pass** — Probe being a full model call is too expensive
-3. **More criteria samples** — `skills/tone.md` is one writing-style rubric; this slot can hold much more
-4. **Mobile console polish** — the layout is built for a phone, but tested on very few devices
-5. **Tests** — `tests/selftest.py` covers 23 cases, and not well enough
-
-Open an issue and say hi. Rough contributions are fine — working beats pretty.
+Open an issue. Rough is fine — working beats pretty.
 
 ---
 
 ## License
 
-MIT.
+MIT. Separate process; links no GPL code.
 
 ---
 
 ## Thanks
 
-- **[Operit](https://github.com/AAswordman/Operit)** — the open-source Android agent platform this was built and tested on. Most of the edge cases here were its fault and its gift.
-- **luyi / mem_anvil** — the default memory backend.
-- Everyone who treats "the model didn't follow instructions" as an engineering problem instead of a mystery.
-
----
-
-[中文说明](README.md)
+- **[Operit](https://github.com/AAswordman/Operit)** — the Android agent platform this was built and tested on. Most of the edge cases were its fault and its gift
+- **luyi / mem_anvil** — the default memory backend
+- Everyone who treats "the model didn't follow instructions" as an engineering problem instead of a mystery
