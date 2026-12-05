@@ -22,6 +22,7 @@
   GET  /_harness/raw/<turn_id>
 """
 import copy
+import hashlib
 import importlib.util
 import json
 import os
@@ -41,6 +42,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LOG_DIR = os.path.join(HERE, "logs")
 RAW_DIR = os.path.join(LOG_DIR, "raw")
 PLUG_DIR = os.path.join(HERE, "plugins")
+DATA_DIR = os.path.join(HERE, "data")
+MEM_DIR_DEFAULT = os.path.join(HERE, "memanvil")
+CACHE_DIR = os.path.join(DATA_DIR, "cache")
+try:
+    os.makedirs(CACHE_DIR, exist_ok=True)
+except Exception:
+    pass
 
 CFG = {}
 PLUGINS = []
@@ -191,6 +199,45 @@ def _up_headers():
     if key:
         h["Authorization"] = "Bearer " + key
     return h
+
+
+
+def probe_upstream_models(base_url=None, api_key=None, timeout=25):
+    """问上游 /models。返回 ({id: {...}}, errstr)。"""
+    cfg = CFG["upstream"]
+    base = (base_url or cfg.get("base_url") or "").rstrip("/")
+    if not base:
+        return None, "upstream.base_url 未配置"
+    key = (api_key or cfg.get("api_key") or "").strip()
+    h = {"Accept": "application/json"}
+    if key:
+        h["Authorization"] = "Bearer " + key
+    url = base + "/models"
+    req = urlrequest.Request(url, headers=h, method="GET")
+    try:
+        with urlrequest.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+    except urlerror.HTTPError as e:
+        return None, "HTTP %s: %s" % (e.code, e.read()[:400].decode("utf-8", "replace"))
+    except Exception as e:
+        return None, "unreachable: %s" % e
+    try:
+        obj = json.loads(raw.decode("utf-8", "replace"))
+    except Exception as e:
+        return None, "bad json: %s / %s" % (e, raw[:200])
+    items = obj.get("data") if isinstance(obj, dict) else obj
+    if not isinstance(items, list):
+        return None, "upstream 返回里没有 data 列表"
+    out = []
+    for it in items:
+        if isinstance(it, str):
+            out.append({"id": it, "owned_by": ""})
+        elif isinstance(it, dict) and it.get("id"):
+            out.append({"id": str(it["id"]),
+                        "owned_by": str(it.get("owned_by") or "")})
+    ids = sorted({x["id"] for x in out})
+    uniq = {i: next(x for x in out if x["id"] == i) for i in ids}
+    return uniq, None
 
 
 def call_upstream_json(body, timeout=None):
@@ -478,8 +525,14 @@ def last_user_text(msgs):
 
 
 def trim_history(hist, n):
-    """截断不能把 tool_calls 和它的 tool 响应拆开。"""
-    if n <= 0 or len(hist) <= n:
+    """截断不能把 tool_calls 和它的 tool 响应拆开。
+    n < 0  = 全部保留（旧行为）
+    n == 0 = 一条历史都不带（只看长期记忆 + 新消息）"""
+    if n < 0:
+        return hist
+    if n == 0:
+        return []
+    if len(hist) <= n:
         return hist
     start = len(hist) - n
     while start > 0 and hist[start].get("role") == "tool":
@@ -650,6 +703,84 @@ def do_plan(body, prefix, user_text, turn_id):
     return plan
 
 
+TURN_CACHE = {}          # fp -> {"plan":..., "recalled":..., "ts":...}
+TURN_CACHE_TTL = 900     # 15 分钟没动就丢
+
+
+def turn_fingerprint(body):
+    """同一“逻辑轮”的指纹：最后一条 user 的内容 + 它之前的消息总数。
+    Operit 每跑一次工具就会追加 2 条（assistant tool_calls + tool 结果），
+    所以光看最后一条 user 不够 —— 但它更稳定；用 user 内容为主。"""
+    msgs = body.get("messages") or []
+    last_user = ""
+    n_after_user = 0
+    for m in reversed(msgs):
+        if m.get("role") == "user":
+            c = m.get("content")
+            last_user = c if isinstance(c, str) else json.dumps(c, ensure_ascii=False)[:2000]
+            break
+        n_after_user += 1
+    raw = (CFG["pipeline"].get("mode") or "") + "|" + last_user
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def turn_cache_get(fp):
+    r = TURN_CACHE.get(fp)
+    if not r:
+        return None
+    if time.time() - r.get("ts", 0) > TURN_CACHE_TTL:
+        TURN_CACHE.pop(fp, None)
+        return None
+    r["ts"] = time.time()
+    return r
+
+
+def turn_cache_put(fp, plan, recalled):
+    TURN_CACHE[fp] = {"plan": plan, "recalled": recalled, "ts": time.time()}
+    # 防止无限长
+    if len(TURN_CACHE) > 200:
+        for k in sorted(TURN_CACHE, key=lambda x: TURN_CACHE[x]["ts"])[:80]:
+            TURN_CACHE.pop(k, None)
+
+
+_Q_WORDS = ("是否", "能不能", "有没有", "可不可以", "要不要", "可不可能",
+            "怎么", "为什么", "如何", "难道", "会不会", "有没有办法")
+_H_WORDS = ("理论上", "假设", "如果我们要", "是不是可以", "能不能够")
+
+
+def _is_pure_question(t):
+    """判断一条摘录是不是“旧问句 / 旧假设”——不是本轮待办。
+    拿不准时返回 False（宁可留着，不随便删）。"""
+    t = (t or "").strip()
+    if not t:
+        return False
+    # 很长的一整段，里面通常有答案，不当纯问句处理
+    if len(t) > 160:
+        return False
+    if t.endswith("？") or t.endswith("?"):
+        return True
+    # 短句里出现疑问词，就算问句
+    if any(w in t for w in _Q_WORDS):
+        return True
+    # 旧假设 / 旧构想，也不该被当成待办
+    if t.startswith(_H_WORDS) or any(t.startswith(w) for w in _H_WORDS):
+        return True
+    return False
+
+
+def filter_recall_items(items, top_ratio=0.0, drop_questions=False):
+    if not items:
+        return []
+    out = list(items)
+    if drop_questions:
+        out = [x for x in out if not _is_pure_question(x.get("text"))]
+    if top_ratio and top_ratio > 0 and out:
+        top = max(float(x.get("score") or 0) for x in out)
+        cut = top * float(top_ratio)
+        out = [x for x in out if float(x.get("score") or 0) >= cut]
+    return out
+
+
 def do_recall(plan, turn_id):
     mem = find_plugin("memory")
     if not mem or not plan or not plan.get("queries"):
@@ -669,6 +800,43 @@ def do_recall(plan, turn_id):
           ids=[i.get("id") for i in items][:20],
           top=[round(i.get("score", 0), 3) for i in items][:6])
     return text or "", items
+
+
+def do_recall_filtered(plan, turn_id):
+    """召回 + 去噪：剔纯问句，按相对分卡门槛，重拼文本。"""
+    pl = CFG["pipeline"]
+    text, items = do_recall(plan, turn_id)
+    if not items:
+        return "", [], {"kept": 0, "drop_q": 0, "drop_rel": 0}
+    before = len(items)
+    kept = filter_recall_items(
+        items,
+        top_ratio=float(pl.get("recall_rel_score") or 0.0),
+        drop_questions=bool(pl.get("recall_drop_questions", True)),
+    )
+    drop_q = before - len([x for x in items if not _is_pure_question(x.get("text"))])
+    drop_rel = before - drop_q - len(kept)
+    if len(kept) == before:
+        return text, items, {"kept": len(kept), "drop_q": 0, "drop_rel": 0}
+    # 重拼：沿用插件那条前缀，然后用剩下的条目
+    if not kept:
+        return "", [], {"kept": 0, "drop_q": drop_q, "drop_rel": drop_rel}
+    kindzh = {"pref": "偏好", "decision": "决定", "issue": "问题",
+              "fact": "事实", "hypothesis": "猜测", "note": "笔记"}
+    lines, used, budget = [], 0, int(pl.get("recall_char_budget") or 1400)
+    for it in kept:
+        line = "- [%s] %s" % (kindzh.get(it.get("kind"), it.get("kind")), it.get("text"))
+        if used + len(line) + 1 > budget:
+            break
+        lines.append(line); used += len(line) + 1
+    if not lines:
+        return "", [], {"kept": 0, "drop_q": drop_q, "drop_rel": drop_rel}
+    text = ("（下面是从档案室取回的原话摘录，共 %d 条。只取与本轮有关的；"
+            "里面若是问句或假设，那是旧事，不是本轮待办，不要照着去做）\n%s"
+            % (len(lines), "\n".join(lines)))
+    trace(turn_id, "recall_filter", before=before, kept=len(lines),
+          drop_q=drop_q, drop_rel=drop_rel)
+    return text, kept, {"kept": len(lines), "drop_q": drop_q, "drop_rel": drop_rel}
 
 
 def luyi_tool_spec():
@@ -714,8 +882,136 @@ def luyi_add_spec():
     }
 
 
+def luyi_brief_spec():
+    return {"type": "function", "function": {
+        "name": "luyi_brief",
+        "description": "把炉忆里关于某个话题的东西压成一页简报。适合要整体把握、而不是找一条具体细节的时候。",
+        "parameters": {"type": "object", "properties": {
+            "about": {"type": "string", "description": "话题，2~20 字"},
+            "chars": {"type": "integer", "description": "字数上限，默认 1200"}},
+            "required": ["about"]}}}
+
+
+def luyi_ingest_spec():
+    return {"type": "function", "function": {
+        "name": "luyi_ingest",
+        "description": "把一整段长文本（一次对话、一份日志、一篇文章）整块吃进炉忆。会切块并补时间线。",
+        "parameters": {"type": "object", "properties": {
+            "text": {"type": "string", "description": "整段原文"},
+            "session": {"type": "string", "description": "归属名字，可空"}},
+            "required": ["text"]}}}
+
+
+def luyi_dream_spec():
+    return {"type": "function", "function": {
+        "name": "luyi_dream",
+        "description": "让炉忆整理一遍记忆。sleep=去重降权；dream=桥接重组；nap=两者一起。手工调用少，但需要时可手动跑一次。",
+        "parameters": {"type": "object", "properties": {
+            "mode": {"type": "string", "enum": ["sleep", "dream", "nap", "night"],
+                     "description": "默认 nap"},
+            "deep": {"type": "boolean", "description": "dream 是否深睡重建图式"}},
+            "required": []}}}
+
+
+def luyi_stats_spec():
+    return {"type": "function", "function": {
+        "name": "luyi_stats",
+        "description": "看炉忆的规模：多少条、多少边、上次睡觉做梦是什么时候。",
+        "parameters": {"type": "object", "properties": {}}}}
+
+
+def luyi_link_spec():
+    return {"type": "function", "function": {
+        "name": "luyi_link",
+        "description": "把两条记忆手动连起来（id 或完全一致的原文）。发现两件事有关但库没连上时用。",
+        "parameters": {"type": "object", "properties": {
+            "a": {"type": "string"}, "b": {"type": "string"},
+            "rel": {"type": "string", "description": "关系名，默认 related"}},
+            "required": ["a", "b"]}}}
+
+
+def luyi_forget_spec():
+    return {"type": "function", "function": {
+        "name": "luyi_forget",
+        "description": "归档一条已确认错误的记忆（不物理删除，只是不再被召回）。只用在他明确说“这条错了”的时候。",
+        "parameters": {"type": "object", "properties": {
+            "id": {"type": "string", "description": "记忆 id"}},
+            "required": ["id"]}}}
+
+
+OUR_TOOLS = ("luyi_search", "luyi_add", "luyi_brief", "luyi_ingest",
+             "luyi_dream", "luyi_stats", "luyi_link", "luyi_forget")
+
+
 def luyi_tools():
-    return [luyi_tool_spec(), luyi_add_spec()]
+    return [luyi_tool_spec(), luyi_add_spec(), luyi_brief_spec(),
+            luyi_ingest_spec(), luyi_dream_spec(), luyi_stats_spec(),
+            luyi_link_spec(), luyi_forget_spec()]
+
+
+def _mem_cli(args, timeout=60):
+    """直接跑 mem.py，拿文本结果。"""
+    try:
+        import subprocess
+        mem_dir = (CFG.get("memory_luyi") or {}).get("mem_dir") or MEM_DIR_DEFAULT
+        pr = subprocess.run(["python3", "mem.py"] + args, cwd=mem_dir,
+                            capture_output=True, timeout=timeout)
+        out = (pr.stdout or b"").decode("utf-8", "replace").strip()
+        err = (pr.stderr or b"").decode("utf-8", "replace").strip()
+        return (out or err or "(空)")[:2000]
+    except Exception as e:
+        return "调用失败：%s" % e
+
+
+def do_luyi_admin(name, args, turn_id):
+    if name == "luyi_brief":
+        about = str(args.get("about") or "").strip()
+        if not about:
+            return "（要简报什么？给个话题）"
+        n = int(args.get("chars") or 1200)
+        r = _mem_cli(["brief", about, str(n)])
+        trace(turn_id, "luyi_admin", op=name, about=about[:40], chars=len(r))
+        return r
+    if name == "luyi_ingest":
+        text = str(args.get("text") or "").strip()
+        if not text:
+            return "（没有内容）"
+        ses = str(args.get("session") or "operit")
+        r = _mem_cli(["ingest", text[:200000], ses], timeout=120)
+        trace(turn_id, "luyi_admin", op=name, chars=len(text), ret=r[:100])
+        return r
+    if name == "luyi_dream":
+        mode = str(args.get("mode") or "nap")
+        if mode not in ("sleep", "dream", "nap", "night"):
+            mode = "nap"
+        cmd = [mode]
+        if mode == "dream" and args.get("deep"):
+            cmd = ["dream", "8", "deep"]
+        r = _mem_cli(cmd, timeout=180)
+        drop_lt_cache()
+        trace(turn_id, "luyi_admin", op=name, mode=mode)
+        return r
+    if name == "luyi_stats":
+        r = _mem_cli(["stats"])
+        trace(turn_id, "luyi_admin", op=name)
+        return r
+    if name == "luyi_link":
+        a = str(args.get("a") or "").strip()
+        b = str(args.get("b") or "").strip()
+        if not a or not b:
+            return "（要连哪两条？）"
+        r = _mem_cli(["link", a, b, str(args.get("rel") or "related")])
+        trace(turn_id, "luyi_admin", op=name, a=a[:30], b=b[:30])
+        return r
+    if name == "luyi_forget":
+        mid = str(args.get("id") or "").strip()
+        if not mid:
+            return "（要归档哪一条？给 id）"
+        r = _mem_cli(["forget", mid])
+        drop_lt_cache()
+        trace(turn_id, "luyi_admin", op=name, id=mid)
+        return r
+    return "（未知的记忆操作：%s）" % name
 
 
 def do_luyi_add(args, turn_id):
@@ -756,8 +1052,9 @@ def run_generate(gen_body, turn_id, max_rounds=3):
             return obj, None
         tcs = msg.get("tool_calls") or []
         trace(turn_id, "luyi_seen", n=len(tcs), names=[((t.get("function") or {}).get("name")) for t in tcs])
+        ours = set(OUR_TOOLS)
         mine = [tc for tc in tcs
-                if ((tc.get("function") or {}).get("name") in ("luyi_search", "luyi_add"))]
+                if ((tc.get("function") or {}).get("name") in ours)]
         if not mine or not mem:
             return obj, None
 
@@ -772,6 +1069,11 @@ def run_generate(gen_body, turn_id, max_rounds=3):
             if tname == "luyi_add":
                 keep.append(tc)
                 results.append((tc.get("id"), do_luyi_add(args, turn_id), []))
+                continue
+            if tname != "luyi_search":
+                keep.append(tc)
+                results.append((tc.get("id"),
+                                do_luyi_admin(tname, args, turn_id), []))
                 continue
             q = str(args.get("query") or "").strip()
             pl = CFG["pipeline"]
@@ -937,6 +1239,10 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
             return
+        if path == "/_harness/models":
+            q = urlparse.parse_qs(urlparse.urlparse(self.path).query)
+            key = (q.get("refresh") or [""])[0]
+            return self._probe_models(key == "1")
         if path == "/_harness/state":
             return self._send(200, state_payload())
         if path == "/_harness/skill/raw":
@@ -988,6 +1294,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._plugin_toggle(raw)
         if path == "/_harness/catalog":
             return self._catalog_toggle(raw)
+        if path == "/_harness/models":
+            return self._models_set(raw)
         if path == "/_harness/skill":
             return self._skill_toggle(raw)
         if path == "/_harness/skill/test":
@@ -1085,13 +1393,28 @@ class Handler(BaseHTTPRequestHandler):
         ctx = {"body": body, "prefix": prefix, "user_text": user_text,
                "recalled": "", "draft": "", "final": ""}
         ctx = run_stages("before_probe", ctx, turn_id)
-        plan = do_plan(body, prefix, ctx.get("user_text") or user_text, turn_id)
+
+        # 同一逻辑轮内（Operit 每跑一次工具就重发一次），探和汲只跑一次
+        fp = turn_fingerprint(body) if CFG["pipeline"].get("reuse_turn", True) else None
+        cached = turn_cache_get(fp) if fp else None
+        if cached:
+            plan = cached.get("plan")
+            recalled = cached.get("recalled") or ""
+            trace(turn_id, "turn_reuse", fp=fp,
+                  recalled_chars=len(recalled), n_msg=len(body.get("messages") or []))
+        else:
+            plan = do_plan(body, prefix, ctx.get("user_text") or user_text, turn_id)
+            ctx["plan"] = plan
+            ctx = run_stages("after_probe", ctx, turn_id)
+            recalled, _items, _stat = do_recall_filtered(plan, turn_id)
+            ctx["recalled"] = recalled or ""
+            ctx = run_stages("after_recall", ctx, turn_id)
+            recalled = ctx.get("recalled") or ""
+            if fp:
+                turn_cache_put(fp, plan, recalled)
+
         ctx["plan"] = plan
-        ctx = run_stages("after_probe", ctx, turn_id)
-        recalled, _items = do_recall(plan, turn_id)
-        ctx["recalled"] = recalled or ""
-        ctx = run_stages("after_recall", ctx, turn_id)
-        recalled = ctx.get("recalled") or ""
+        ctx["recalled"] = recalled
 
         gen_body = json.loads(json.dumps(body))
         ctx = run_stages("before_generate", ctx, turn_id)
@@ -1496,6 +1819,34 @@ class Handler(BaseHTTPRequestHandler):
             trace("-", "skill_delete", name=name, file=removed)
         return self._send(200, {"ok": True, "removed": removed})
 
+    def _probe_models(self, refresh=False):
+        cache = os.path.join(CACHE_DIR, "models.json")
+        if not refresh and os.path.exists(cache):
+            try:
+                with open(cache, "r", encoding="utf-8") as f:
+                    obj = json.load(f)
+                if obj.get("base") == CFG["upstream"]["base_url"]:
+                    return self._send(200, obj)
+            except Exception:
+                pass
+        models, err = probe_upstream_models()
+        if err:
+            trace("-", "models_probe_fail", err=err[:200])
+            return self._send(200, {"ok": False, "error": err,
+                                    "base": CFG["upstream"]["base_url"],
+                                    "models": [], "enabled": CFG["server"].get("models") or []})
+        out = {"ok": True, "base": CFG["upstream"]["base_url"],
+               "models": [models[k] for k in sorted(models)],
+               "enabled": CFG["server"].get("models") or [],
+               "ts": int(time.time())}
+        try:
+            with open(cache, "w", encoding="utf-8") as f:
+                json.dump(out, f, ensure_ascii=False)
+        except Exception:
+            pass
+        trace("-", "models_probe_ok", n=len(out["models"]))
+        return self._send(200, out)
+
     def _preset_apply(self, raw):
         try:
             body = json.loads(raw.decode("utf-8", "replace") or "{}")
@@ -1543,6 +1894,35 @@ class Handler(BaseHTTPRequestHandler):
         trace("-", "ping_ok", model=model, ms=ms)
         return self._send(200, {"ok": True, "ms": ms, "model": model,
                                 "reply": got, "upstream": CFG["upstream"]["base_url"]})
+
+    def _models_set(self, raw):
+        try:
+            body = json.loads(raw.decode("utf-8", "replace") or "{}")
+        except Exception:
+            return self._send(400, {"error": "bad json"})
+        act = str(body.get("action") or "enable")
+        mid = str(body.get("model") or "").strip()
+        cur = list(CFG["server"].get("models") or [])
+        if act == "enable" and mid:
+            if mid not in cur:
+                cur.append(mid)
+            else:
+                return self._send(200, {"ok": True, "models": cur, "note": "already"})
+        elif act == "disable" and mid:
+            if len(cur) <= 1 and mid in cur:
+                return self._send(200, {"ok": False, "models": cur,
+                                        "error": "最后一个模型不能关——Operit 那边会没得选"})
+            cur = [m for m in cur if m != mid]
+        elif act == "enable_only" and mid:
+            cur = [mid]
+        elif act == "reset":
+            cur = [m for m in (CFG["server"].get("models") or [])]
+        else:
+            return self._send(400, {"error": "need action enable/disable/enable_only"})
+        CFG["server"]["models"] = cur
+        save_config()
+        trace("-", "models_set", action=act, model=mid, now=cur)
+        return self._send(200, {"ok": True, "models": cur})
 
     def _plugin_toggle(self, raw):
         try:
@@ -1703,6 +2083,7 @@ def state_payload():
         "plan_model": (CFG.get("plan") or {}).get("model") or "",
         "critic_model": (CFG.get("critic") or {}).get("model") or "",
         "server_models": CFG["server"].get("models") or [],
+        "enabled_models": CFG["server"].get("models") or [],
         "plugins": [getattr(p, "name", "?") for p in PLUGINS],
         "critic_enabled": bool(CFG["critic"].get("enabled")),
         "skills": crit.describe() if (crit and hasattr(crit, "describe")) else [],
