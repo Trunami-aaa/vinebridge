@@ -1,12 +1,18 @@
-# 配置里有密钥
+# 真实配置：里面有上游 key 和本机路径
 config.json
+config.*.json
 
-# 运行产物：完整对话原话、根段缓存、记忆数据
+# 跑起来的痕迹
 logs/
 data/
-tls/
-memanvil/
-
-# Python
 __pycache__/
 *.pyc
+
+# 记忆后端本体（自己的库，不该进别人的仓库）
+memanvil/
+
+# 备份
+*.bak
+*.bak-*
+
+.DS_Store
